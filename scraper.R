@@ -3,7 +3,7 @@ require(xml2)
 require(dplyr)
 require(purrr)
 
-get_forecast <- function(latitude, longitude) {
+get_forecast_wide <- function(latitude, longitude) {
   url <- sprintf("https://forecast.weather.gov/MapClick.php?lat=%f&lon=%f&FcstType=digitalDWML", latitude, longitude)
   # Read XML
   xml_data <- read_xml(url)
@@ -33,6 +33,13 @@ get_forecast <- function(latitude, longitude) {
   )
   observations <- observations |> tidyr::unnest(values)
   observations$times <- rep(times, nrow(units_df))
+  observations <- observations |>
+    mutate(
+      unit_label = ifelse(is.na(units), "", paste0("[", units, "]")),
+      parameter = paste(parameter, type, unit_label, sep="_")) |>
+    select(-type, -units, -unit_label) |>
+    tidyr::pivot_wider(names_from=parameter, values_from=values)
+
 
 
   observations$latitude <- gsub(".*lat=([^&]*).*", "\\1", url)
@@ -51,11 +58,10 @@ get_forecast <- function(latitude, longitude) {
       with(dframe, sprintf("%s (%s)", type, probability)) |> paste(collapse = "; ")
     })
 #  )
-  observations$conditions <- rep(unlist(conditions), nrow(units_df))
+  observations$conditions <- unlist(conditions)
 
   production <- xml_data |> xml_find_all(".//source/*") |> xml_text()
   observations$source <- production[1]
-
 
   observations
 }
